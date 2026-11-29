@@ -80,9 +80,7 @@ class NetworkSync(TaskScheduler):
                 )
                 logger.debug('Downloaded file: %s', file)
             shutil.copy(self.remote_data_file, self._audio_controller.local_data_file)
-            # self._display_controller.stop_download_flash()
             logger.debug('Synced media definitions.')
-            # self._display_controller.stop_download_flash()
         self._audio_controller.media_list = new_media_list
         logger.debug('Assigned ned media list.')
 
