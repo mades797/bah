@@ -3,13 +3,16 @@
 Tests module
 """
 import json
+import sys
 import threading
 import time
 from unittest import mock
 
 import pytest
 
-from bah.audio_controller import AudioController, AudioControllerState, EventType, Media
+sys.modules['display_controller'] = mock.MagicMock()
+# pylint: disable-next=wrong-import-position
+from bah.audio_controller import AudioController, AudioControllerState, EventType, Media  # noqa: E402
 
 
 @pytest.fixture(name='audio_controller')
