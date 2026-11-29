@@ -1,7 +1,6 @@
 """
 DisplayController module
 """
-import logging
 import threading
 import time
 import os
@@ -18,10 +17,10 @@ from adafruit_display_shapes.polygon import Polygon
 from adafruit_display_shapes.filled_polygon import FilledPolygon
 from adafruit_extended_bus import ExtendedI2C
 
+from bah.bah_logging import setup_logger
 from bah.exceptions import BAHException
 
-logger = logging.getLogger('bah-display-controller')
-logger.setLevel(logging.INFO)
+logger = setup_logger('bah-display-controller')
 
 
 PIXEL_FILL = 0xFFFFFF

@@ -5,7 +5,6 @@ import threading
 from dataclasses import dataclass
 from enum import Enum
 import json
-import logging
 import os
 import queue
 import subprocess
@@ -15,9 +14,9 @@ import vlc
 
 from bah.display_controller import DisplayController
 from bah.exceptions import BAHException
+from bah.bah_logging import setup_logger
 
-logger = logging.getLogger('bah-audio-controller')
-logger.setLevel(logging.DEBUG)
+logger = setup_logger('bah-audio-controller')
 
 ASOUND_CONF_HEADPHONES = 'asound_hp.state'
 ASOUND_CONF_SPEAKER = 'asound_spk.state'

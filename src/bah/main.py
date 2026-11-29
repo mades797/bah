@@ -1,7 +1,6 @@
 """
 BAH main module
 """
-import logging
 import time
 
 from gpiozero import Button
@@ -10,6 +9,7 @@ from bah.battery_manager import BatteryManager
 from bah.display_controller import DisplayController
 from bah.audio_controller import AudioController
 from bah.exceptions import BAHException
+from bah.bah_logging import setup_logger
 from bah.network_sync import NetworkSync
 
 
@@ -19,7 +19,8 @@ def main() -> None:
 
     :return:
     """
-    logger = logging.getLogger('bah-main')
+
+    logger = setup_logger('bah-main')
     try:
         logger.info('Starting BAH')
         button_1 = Button(13)
@@ -28,7 +29,6 @@ def main() -> None:
         button_3 = Button(26)
         button_2 = Button(6)
         headphone = Button(25, pull_up=True)
-        logger.setLevel(logging.INFO)
         display_controller = DisplayController()
         try:
             # If a failure occurs beyond this point, we can display an error on the display

@@ -22,6 +22,7 @@ def fixture_display_controller() -> DisplayController:
         mock.patch('bah.display_controller.displayio'),
         mock.patch('bah.display_controller.I2CDisplayBus'),
         mock.patch('bah.display_controller.adafruit_displayio_ssd1306'),
+        mock.patch('bah.display_controller.ExtendedI2C'),
     ):
         return DisplayController()
 

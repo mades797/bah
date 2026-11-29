@@ -1,16 +1,15 @@
 """
 BAH battery charge management module
 """
-import logging
 import re
 import subprocess
 from bah.display_controller import DisplayController
 from bah.task_scheduler import TaskScheduler, Task
 
 from bah.exceptions import BAHException
+from bah.bah_logging import setup_logger
 
-logger = logging.getLogger('bah-battery-manager')
-logger.setLevel(logging.WARN)
+logger = setup_logger('bah-battery-manager')
 
 
 class BatteryManager(TaskScheduler):

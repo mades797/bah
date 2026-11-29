@@ -4,15 +4,14 @@ Task scheduler module
 from abc import ABC, abstractmethod
 # from concurrent.futures import ThreadPoolExecutor
 import datetime
-import logging
 import threading
 import time
 from typing import Any, Callable, Optional
 
+from bah.bah_logging import setup_logger
 from bah.exceptions import BAHException
 
-logger = logging.getLogger('bah-task-scheduler')
-logger.setLevel(logging.INFO)
+logger = setup_logger('bah-task-scheduler')
 
 
 class Task:
@@ -53,19 +52,19 @@ class Task:
 
         :return:
         """
-        logging.info('Starting task: %s', self._name)
+        logger.info('Starting task: %s', self._name)
         self._last_run = datetime.datetime.now()
         try:
             result = self._call()
-            logging.info('Task result: %s', result)
+            logger.info('Task result: %s', result)
             if self._callback:
                 self._callback(result)
         except BAHException as error:
             if self._on_exception:
-                logging.warning('Exception raised while executing task: %s', str(error))
+                logger.warning('Exception raised while executing task: %s', str(error))
                 self._on_exception(error)
             else:
-                logging.error('Exception raised while executing task: %s', str(error))
+                logger.error('Exception raised while executing task: %s', str(error))
                 raise
 
 
@@ -104,7 +103,7 @@ class TaskScheduler(ABC):
         """
         while True:
             for task in self.tasks:
-                logging.debug('Checking task: %s', str(task))
+                logger.debug('Checking task: %s', str(task))
                 if task.is_due():
                     task.start()
             self._initialized = True

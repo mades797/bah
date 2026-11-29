@@ -2,16 +2,18 @@
 NetworkSync main module
 """
 import json
-import logging
 import os
 import re
 import shutil
 import subprocess
 
 from bah.audio_controller import AudioController, Media
+from bah.bah_logging import setup_logger
 from bah.display_controller import DisplayController
 from bah.exceptions import BAHException
 from bah.task_scheduler import TaskScheduler, Task
+
+logger = setup_logger('bah-network-sync')
 
 
 class NetworkSyncError(BAHException):
@@ -65,17 +67,22 @@ class NetworkSync(TaskScheduler):
             if not os.path.isfile(os.path.join(self.remote_data_dir, media.filename)):
                 raise NetworkSyncError(f'Could not find media file in remote media directory: {media.filename}')
             if not os.path.isfile(os.path.join(self._audio_controller.local_data_dir, media.filename)):
+                logger.debug('Could not find local media file: %s. Will download', media.filename)
                 files_to_copy.append(media.filename)
         if files_to_copy:
             self._display_controller.start_download_flash()
             for file in files_to_copy:
+                logger.debug('Downloading file: %s', file)
                 shutil.copy(
                     os.path.join(self.remote_data_dir, file),
                     os.path.join(self._audio_controller.local_data_dir, file)
                 )
+                logger.debug('Downloaded file: %s', file)
             shutil.copy(self.remote_data_file, self._audio_controller.local_data_file)
+            logger.debug('Synced media definitions.')
             self._display_controller.stop_download_flash()
         self._audio_controller.media_list = new_media_list
+        logger.debug('Assigned ned media list.')
 
     def handle_remote_media_list(self, remote_media_list: dict[str, list]) -> None:
         """
@@ -86,6 +93,7 @@ class NetworkSync(TaskScheduler):
         """
         # Check if there is a difference between the remote and local media lists
         if [remote_media['filename'] for remote_media in remote_media_list['media']] != self.media_files:
+            logger.debug('Difference in definitions detected. Will sync media definitions.')
             self._sync_media(remote_media_list)
 
     @property
@@ -98,13 +106,14 @@ class NetworkSync(TaskScheduler):
 
         :return:
         """
+        logger.debug('Reading remote media definitions.')
         try:
             with open(self.remote_data_file, 'r', encoding='utf-8') as file:
                 # TODO: Check that file is valid
                 self.handle_remote_media_list(json.loads(file.read()))
-        # except FileNotFoundError as error:
-        #     raise BAHException('Failed to read media file') from error
+                logger.debug('Finished handling remote media definitions.')
         except OSError as error:
+            # pylint: disable=R0916 (too-many-boolean-expressions)
             if (
                 error.errno == 2 and
                 error.strerror == 'No such file or directory' and
@@ -114,7 +123,7 @@ class NetworkSync(TaskScheduler):
                 error.strerror == 'No such device' and
                 error.filename == self.remote_data_file
             ):
-                logging.warning('Failed to read remote media file: %s. Is the remote drive mounted?', error.filename)
+                logger.warning('Failed to read remote media file: %s. Is the remote drive mounted?', error.filename)
             else:
                 raise
 
@@ -125,7 +134,7 @@ class NetworkSync(TaskScheduler):
         :param connected: If the network is connected or not
         :return:
         """
-        logging.debug('Setting network indicator. Connected: %s', connected)
+        logger.debug('Setting network indicator. Connected: %s', connected)
         if connected != self._connected:
             self._display_controller.erase_network()
         if connected:
@@ -141,6 +150,6 @@ class NetworkSync(TaskScheduler):
 
         :return:
         """
-        logging.debug('Checking if network is connected.')
+        logger.debug('Checking if network is connected.')
         result = subprocess.run(['iw', 'dev', 'wlan0', 'link'], capture_output=True, text=True, check=True)
         return re.search(r'SSID:\s+' + cls.network_ssid + r'\s*', result.stdout) is not None
