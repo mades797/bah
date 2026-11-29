@@ -208,13 +208,9 @@ class TestAudioController:
         assert audio_controller.is_idle
 
     @staticmethod
-    @mock.patch.object(AudioController, '_transition_to_idle')
     @mock.patch.object(AudioController, '_increment_media_index')
-    @mock.patch.object(AudioController, 'play_pause')
     def test_play_next_playing(
-            mock_play_pause,
             mock_increment_media_index,
-            mock_transition_to_idle,
             audio_controller
     ):
         """
@@ -225,17 +221,14 @@ class TestAudioController:
         audio_controller._current_state = AudioControllerState.PLAYING
         audio_controller.play_next()
         mock_increment_media_index.assert_called_once()
-        mock_transition_to_idle.assert_called_once()
-        mock_play_pause.assert_called_once()
+        audio_controller._list_player.next.assert_called_once()
 
     @staticmethod
-    @mock.patch.object(AudioController, '_transition_to_idle')
     @mock.patch.object(AudioController, '_decrement_media_index')
     @mock.patch.object(AudioController, 'play_pause')
     def test_play_previous_idle(
             mock_play_pause,
             mock_decrement_media_index,
-            mock_transition_to_idle,
             audio_controller
     ):
         """
@@ -245,18 +238,13 @@ class TestAudioController:
         """
         audio_controller._current_state = AudioControllerState.IDLE
         audio_controller.play_previous()
-        mock_transition_to_idle.assert_called_once()
         mock_decrement_media_index.assert_called_once()
         mock_play_pause.assert_called_once()
 
     @staticmethod
-    @mock.patch.object(AudioController, '_transition_to_idle')
     @mock.patch.object(AudioController, '_decrement_media_index')
-    @mock.patch.object(AudioController, 'play_pause')
     def test_play_previous_playing(
-            mock_play_pause,
             mock_decrement_media_index,
-            mock_transition_to_idle,
             audio_controller
     ):
         """
@@ -267,8 +255,7 @@ class TestAudioController:
         audio_controller._current_state = AudioControllerState.PLAYING
         audio_controller.play_previous()
         mock_decrement_media_index.assert_called_once()
-        mock_transition_to_idle.assert_called_once()
-        mock_play_pause.assert_called_once()
+        audio_controller._list_player.previous.assert_called_once()
 
     @staticmethod
     @mock.patch.object(AudioController, 'current_volume', new_callable=mock.PropertyMock)
@@ -386,12 +373,9 @@ class TestAudioController:
         Expected: The current media is played
         """
         audio_controller._current_state = AudioControllerState.IDLE
+        audio_controller._current_media_index = 0
         audio_controller.play_pause()
-        audio_controller._vlc_instance.media_new.assert_called_once_with('/data/filename-0')
-        audio_controller._vlc_player.set_media.assert_called_once_with(
-            audio_controller._vlc_instance.media_new.return_value
-        )
-        audio_controller._vlc_player.play.assert_called_once()
+        audio_controller._list_player.play.assert_called_once()
         assert audio_controller.is_playing
         audio_controller._display_controller.set_top_text.assert_called_once_with('Lecture')
         audio_controller._display_controller.set_main_text.assert_called_once_with('1: title-0')
@@ -408,7 +392,7 @@ class TestAudioController:
         audio_controller._vlc_player.get_time.return_value = 10000
         audio_controller.play_pause()
         audio_controller._vlc_player.set_time.assert_called_once_with(8000)
-        audio_controller._vlc_player.play.assert_called_once()
+        audio_controller._list_player.play.assert_called_once()
         assert audio_controller.is_playing
         audio_controller._display_controller.set_top_text.assert_called_once_with('Lecture')
         audio_controller._display_controller.set_main_text.assert_called_once_with('1: title-0')
@@ -423,7 +407,7 @@ class TestAudioController:
         """
         audio_controller._current_state = AudioControllerState.PLAYING
         audio_controller.play_pause()
-        audio_controller._vlc_player.pause.assert_called_once()
+        audio_controller._list_player.pause.assert_called_once()
         assert audio_controller.is_paused
         audio_controller._display_controller.set_top_text.assert_called_once_with('Pause')
         audio_controller._display_controller.update.assert_called_once()

@@ -75,16 +75,17 @@ class AudioController:
         self._media_list: list[Media] = []
         self._current_media_index = 0
         self._current_state = AudioControllerState.IDLE
-        self._read_media_list()
         self._vlc_player = vlc.MediaPlayer()
         self._vlc_instance = self._vlc_player.get_instance()
-        event_manager = self._vlc_player.event_manager()
-        event_manager.event_attach(vlc.EventType.MediaPlayerEndReached, self.handle_end_of_media)
+        self._list_player = self._vlc_instance.media_list_player_new()
+        self._list_player.set_media_player(self._vlc_player)
+        self._read_media_list()
         self.event_queue: queue.Queue[EventType] = queue.Queue()
         self._headphone_plug: gpiozero.Button | None = None
         self._headphones_plugged = False
         self._headphone_detect_thread: threading.Thread | None = None
         self._headphone_events_queue: queue.Queue = queue.Queue()
+        logger.debug('End of media controller initialization.')
 
     def register_headphone_button(self, button: gpiozero.Button) -> None:
         """
@@ -147,10 +148,18 @@ class AudioController:
         :return:
         """
         try:
+            logger.debug('Trying to read local media list in %s', self.local_data_file)
             with open(self.local_data_file, 'r', encoding='utf-8') as json_file:
                 # TODO: Check that files exist
                 # TODO: Check that file is valid
                 self.media_list = [Media(**media) for media in json.loads(json_file.read())['media']]
+                logger.debug('Successfully read local media list')
+            vlc_media_list = self._vlc_instance.media_list_new()
+            for media in self.media_list:
+                vlc_media_list.add_media(
+                    self._vlc_instance.media_new(os.path.join(self.local_data_dir, media.filename))
+                )
+            self._list_player.set_media_list(vlc_media_list)
         except FileNotFoundError:
             logger.warning('Could not read local media data file')
 
@@ -279,16 +288,14 @@ class AudioController:
         :return:
         """
         if self.is_idle:
-            vlc_media = self._vlc_instance.media_new(os.path.join(self.local_data_dir, self.current_media.filename))
-            self._vlc_player.set_media(vlc_media)
-            self._vlc_player.play()
+            self._list_player.play()
             self._transition_to_playing()
         elif self.is_paused:
             self.rewind(2)
-            self._vlc_player.play()
+            self._list_player.play()
             self._transition_to_playing()
         else:
-            self._vlc_player.pause()
+            self._list_player.pause()
             self._transition_to_pause()
 
     def handle_next_button(self) -> None:
@@ -306,11 +313,17 @@ class AudioController:
 
         :return:
         """
-        self._vlc_player.stop()
+        logger.debug('Start of AudioController.play_next')
         if self._current_state != AudioControllerState.IDLE:
             self._increment_media_index()
-        self._transition_to_idle()
-        self.play_pause()
+            logger.debug('Increment media index')
+        self._display_current_media()
+        logger.debug('Displayed current media')
+        if self.is_idle:
+            self.play_pause()
+        else:
+            logger.debug('Will call next()')
+            self._list_player.next()
 
     def handle_back_button(self) -> None:
         """
@@ -327,10 +340,11 @@ class AudioController:
 
         :return:
         """
-        self._vlc_player.stop()
-        self._transition_to_idle()
         self._decrement_media_index()
-        self.play_pause()
+        if self.is_idle:
+            self.play_pause()
+        else:
+            self._list_player.previous()
 
     def _configure_audio_output(self) -> None:
         if self._headphone_plug is not None and not self._headphone_plug.is_pressed:
