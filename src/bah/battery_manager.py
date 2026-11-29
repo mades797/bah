@@ -43,7 +43,7 @@ class BatteryManager(TaskScheduler):
 
     @staticmethod
     def _get_battery_charge() -> int:
-        logger.info('Getting battery charge')
+        logger.debug('Getting battery charge')
         result = subprocess.run(
             ['nc', '-q', '0', '-U', '/tmp/pisugar-server.sock'],
             input='get battery',
@@ -59,7 +59,7 @@ class BatteryManager(TaskScheduler):
 
     @staticmethod
     def _get_battery_charging() -> bool:
-        logger.info('Getting battery charging')
+        logger.debug('Getting battery charging')
         result = subprocess.run(
             ['nc', '-q', '0', '-U', '/tmp/pisugar-server.sock'],
             input='get battery_power_plugged',
@@ -82,7 +82,7 @@ class BatteryManager(TaskScheduler):
         :param battery_charge: Percentage of battery charge [0-100]
         :return:
         """
-        logger.info('Setting battery charge to: %d', battery_charge)
+        logger.debug('Setting battery charge to: %d', battery_charge)
         self._current_battery_charge = battery_charge
         self._display_controller.set_battery_charge(battery_charge)
         self._display_controller.update()

@@ -52,11 +52,11 @@ class Task:
 
         :return:
         """
-        logger.info('Starting task: %s', self._name)
+        logger.debug('Starting task: %s', self._name)
         self._last_run = datetime.datetime.now()
         try:
             result = self._call()
-            logger.info('Task result: %s', result)
+            logger.debug('Task result: %s', result)
             if self._callback:
                 self._callback(result)
         except BAHException as error:
