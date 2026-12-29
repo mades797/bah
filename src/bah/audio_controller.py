@@ -323,7 +323,7 @@ class AudioController:
         """
         logger.debug('Start of AudioController.play_next')
         logger.debug('Current media index: %d', self._current_media_index)
-        logger.debug('Current media state: %d', self._current_state)
+        logger.debug('Current media state: %s', self._current_state.name)
         if self.is_idle:
             self.play_pause()
         elif self.is_paused:
