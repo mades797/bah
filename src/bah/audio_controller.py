@@ -252,23 +252,22 @@ class AudioController:
             try:
                 action: object = self.event_queue.get(timeout=0.5)
                 logger.debug('Action from queue: %s', action)
-                match action:
-                    case EventType.PLAY_PAUSE_BUTTON:
-                        self.play_pause()
-                    case EventType.END_OF_MEDIA:
-                        self.play_next()
-                    case EventType.RIGHT_BUTTON:
-                        self.play_next()
-                    case EventType.LEFT_BUTTON:
-                        self.play_previous()
-                    case EventType.DOWN_BUTTON:
-                        self._volume_down()
-                    case EventType.UP_BUTTON:
-                        self._volume_up()
-                    case EventType.EXIT:
-                        break
-                    case _:
-                        logger.error('Unknown action: %s', action)
+                if action == EventType.PLAY_PAUSE_BUTTON:
+                    self.play_pause()
+                elif action == EventType.END_OF_MEDIA:
+                    self.play_next()
+                elif action == EventType.RIGHT_BUTTON:
+                    self.play_next()
+                elif action == EventType.LEFT_BUTTON:
+                    self.play_previous()
+                elif action == EventType.DOWN_BUTTON:
+                    self._volume_down()
+                elif action == EventType.UP_BUTTON:
+                    self._volume_up()
+                elif action == EventType.EXIT:
+                    break
+                else:
+                    logger.error('Unknown action: %s', action)
             except queue.Empty:
                 continue
 
