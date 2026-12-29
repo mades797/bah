@@ -12,6 +12,9 @@ from bah.exceptions import BAHException
 from bah.bah_logging import setup_logger
 from bah.network_sync import NetworkSync
 
+# Debounce delay (in seconds) applied to the mechanical push buttons to filter contact bounce
+BUTTON_BOUNCE_TIME = 0.05
+
 
 def main() -> None:
     """
@@ -23,12 +26,12 @@ def main() -> None:
     logger = setup_logger('bah-main')
     try:
         logger.info('Starting BAH')
-        button_1 = Button(13)
-        button_4 = Button(27)
-        button_5 = Button(22)
-        button_3 = Button(26)
-        button_2 = Button(6)
-        headphone = Button(25, pull_up=True)
+        button_1 = Button(13, bounce_time=BUTTON_BOUNCE_TIME)
+        button_4 = Button(27, bounce_time=BUTTON_BOUNCE_TIME)
+        button_5 = Button(22, bounce_time=BUTTON_BOUNCE_TIME)
+        button_3 = Button(26, bounce_time=BUTTON_BOUNCE_TIME)
+        button_2 = Button(6, bounce_time=BUTTON_BOUNCE_TIME)
+        headphone = Button(25, pull_up=True, bounce_time=BUTTON_BOUNCE_TIME)
         display_controller = SSD1306()
         display_controller.set_top_text('Initialization...')
         display_controller.begin()
