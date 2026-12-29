@@ -35,6 +35,6 @@ deps =
   python-vlc==3.0.21203
   gpiozero==2.0.1
 commands =
-  coverage run --branch --source=bah -m pytest tests/
+  coverage run --branch --source=bah -m pytest -v tests/
   coverage report -m
 """
