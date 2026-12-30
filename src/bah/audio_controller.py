@@ -9,7 +9,6 @@ import os
 import queue
 import subprocess
 import time
-from typing import Callable
 
 import gpiozero
 import vlc
@@ -85,10 +84,12 @@ class AudioController:
         self._list_player.set_media_player(self._vlc_player)
         self._read_media_list()
         self.event_queue: queue.Queue[EventType] = queue.Queue()
+        self.navigation_queue: queue.Queue[EventType] = queue.Queue()
         self._headphone_plug: gpiozero.Button | None = None
         self._headphones_plugged = False
         self._headphone_detect_thread: threading.Thread | None = None
         self._headphone_events_queue: queue.Queue = queue.Queue()
+        self._target_media_index = 0
         logger.debug('End of media controller initialization.')
 
     def register_headphone_button(self, button: gpiozero.Button) -> None:
@@ -105,6 +106,8 @@ class AudioController:
 
     @property
     def _current_media_index(self) -> int:
+        if self.is_idle:
+            return 0
         player = self._list_player.get_media_player()
         return self._vlc_media_list.index_of_item(player.get_media())
 
@@ -116,6 +119,15 @@ class AudioController:
         :return:
         """
         return self._media_list[self._current_media_index]
+
+    @property
+    def target_media(self) -> Media:
+        """
+        Returns target media instance
+
+        :return:
+        """
+        return self._media_list[self._target_media_index]
 
     @property
     def current_volume(self) -> int:
@@ -200,7 +212,13 @@ class AudioController:
         return self._current_state == AudioControllerState.PLAYING
 
     def _display_current_media(self) -> None:
+        logger.debug('Start of _display_current_media. Current media index: %d', self._current_media_index)
         self._display_controller.set_main_text(f'{self._current_media_index + 1}: {self.current_media.title}')
+        self._display_controller.update()
+
+    def _display_target_media(self) -> None:
+        logger.debug('Start of _display_target_media. Target media index: %d', self._target_media_index)
+        self._display_controller.set_main_text(f'{self._target_media_index + 1}: {self.target_media.title}')
         self._display_controller.update()
 
     def _transition_to_playing(self) -> None:
@@ -212,25 +230,6 @@ class AudioController:
         self._current_state = AudioControllerState.PAUSED
         self._display_controller.set_top_text('Pause')
         self._display_controller.update()
-
-    # def _transition_to_idle(self) -> None:
-    #     self._current_state = AudioControllerState.IDLE
-
-    # def _play_current_index(self) -> None:
-    #     self._display_controller.set_main_text(self.media_list[self._current_media_index].title)
-    #     self._display_controller.update()
-
-    # def _increment_media_index(self) -> None:
-    #     if self._current_media_index >= len(self.media_list) - 1:
-    #         self._current_media_index = 0
-    #     else:
-    #         self._current_media_index += 1
-
-    # def _decrement_media_index(self) -> None:
-    #     if self._current_media_index == 0:
-    #         self._current_media_index = len(self.media_list) - 1
-    #     else:
-    #         self._current_media_index -= 1
 
     def rewind(self, seconds: int) -> None:
         """
@@ -250,16 +249,23 @@ class AudioController:
         """
         while True:
             try:
+                # Handle navigation queue first
+                nav_action: object = self.navigation_queue.get(timeout=0.5)
+                if nav_action == EventType.RIGHT_BUTTON:
+                    self.play_next()
+                elif nav_action == EventType.LEFT_BUTTON:
+                    self.play_previous()
+                else:
+                    # TODO: handle error
+                    pass
+                continue
+            except queue.Empty:
+                self._reset_target_media()
+            try:
                 action: object = self.event_queue.get(timeout=0.5)
                 logger.debug('Action from queue: %s', action)
                 if action == EventType.PLAY_PAUSE_BUTTON:
                     self.play_pause()
-                elif action == EventType.END_OF_MEDIA:
-                    self.play_next()
-                elif action == EventType.RIGHT_BUTTON:
-                    self.play_next()
-                elif action == EventType.LEFT_BUTTON:
-                    self.play_previous()
                 elif action == EventType.DOWN_BUTTON:
                     self._volume_down()
                 elif action == EventType.UP_BUTTON:
@@ -304,7 +310,18 @@ class AudioController:
         :return:
         """
         logger.debug('Handling next button press')
-        self.event_queue.put(EventType.RIGHT_BUTTON)
+        self.navigation_queue.put(EventType.RIGHT_BUTTON)
+        logger.debug('End of handle_next_button')
+
+    def _increment_target_media_index(self) -> None:
+        self._target_media_index += 1
+        if self._target_media_index >= len(self.media_list):
+            self._target_media_index = 0
+
+    def _decrement_target_media_index(self) -> None:
+        self._target_media_index -= 1
+        if self._target_media_index < 0:
+            self._target_media_index = len(self.media_list) - 1
 
     def play_next(self) -> None:
         """
@@ -312,43 +329,55 @@ class AudioController:
 
         :return:
         """
-        self._navigate(self._list_player.next)
+        logger.debug('Start of AudioController.play_next')
+        if not self.is_idle:
+            self._increment_target_media_index()
+        self._navigate()
+        logger.debug('End of AudioController.play_next')
 
-    def _navigate(self, method: Callable) -> None:
+    def _reset_target_media(self) -> None:
+        self._target_media_index = self._current_media_index
+
+    def _navigate(self) -> None:
         """
         Play the next media
 
         :return:
         """
-        logger.debug('Start of AudioController.play_next')
+        logger.debug('Start of AudioController._navigate')
         logger.debug('Current media index: %d', self._current_media_index)
         logger.debug('Current media state: %s', self._current_state.name)
-        if self.is_idle:
-            self.play_pause()
-        elif self.is_paused:
-            logger.debug('Media is paused. Will put back in pause')
-            logger.debug('Setting mute')
-            self._vlc_player.audio_set_mute(True)
 
-            method()
-            timeout = time.time() + 2.0
-            logger.debug('Will wait for player to start playing')
-            while self._list_player.get_state() != vlc.State.Playing:
-                time.sleep(0.01)
-                if time.time() < timeout:
-                    # TODO: Handle error
-                    pass
-            logger.debug('Player is playing. Will set pause')
-            self._list_player.pause()
-            logger.debug('Setting media time to 0')
-            self._vlc_player.set_time(0)
+        # sleep to give time for additional events to enter the queue
+        if self.is_idle:
+            self._transition_to_playing()
+        time.sleep(0.5)
+        if self.navigation_queue.empty():
+            logger.debug('Navigation queue empty. Playing target media')
+            self._list_player.play_item_at_index(self._target_media_index)
+            self._reset_target_media()
+            self._display_current_media()
+            if self.is_paused:
+                logger.debug('Media is paused. Will put back in pause')
+                logger.debug('Setting mute')
+                self._vlc_player.audio_set_mute(True)
+                timeout = time.time() + 2.0
+                while self._list_player.get_state() != vlc.State.Playing:
+                    time.sleep(0.01)
+                    if time.time() < timeout:
+                        # TODO: Handle error
+                        pass
+                logger.debug('Player is playing. Will set pause')
+                self._list_player.pause()
+                logger.debug('Setting media time to 0')
+                self._vlc_player.set_time(0)
             logger.debug('Un-muting')
             self._vlc_player.audio_set_mute(False)
-            self._display_current_media()
         else:
-            method()
-            self._display_current_media()
-        logger.debug('Displayed current media')
+            logger.debug('Navigation queue not empty. Only displaying target media')
+            self._vlc_player.audio_set_mute(True)
+            self._display_target_media()
+        logger.debug('End of AudioController._navigate')
 
     def handle_back_button(self) -> None:
         """
@@ -357,7 +386,7 @@ class AudioController:
         :return:
         """
         logger.debug('Handling back button press')
-        self.event_queue.put(EventType.LEFT_BUTTON)
+        self.navigation_queue.put(EventType.LEFT_BUTTON)
 
     def play_previous(self) -> None:
         """
@@ -367,12 +396,9 @@ class AudioController:
         """
         logger.debug('Start of AudioController.play_previous')
         logger.debug('Current media index: %d', self._current_media_index)
-        if self._current_media_index < 1:
-            logger.debug('Playlist is at first media. Will play last element')
-            self._list_player.play_item_at_index(self._vlc_media_list.count() - 1)
-            self._transition_to_playing()
-        else:
-            self._navigate(self._list_player.previous)
+        self._decrement_target_media_index()
+        self._navigate()
+        logger.debug('End of AudioController.play_previous')
 
     def _configure_audio_output(self) -> None:
         # noinspection PyUnresolvedReferences

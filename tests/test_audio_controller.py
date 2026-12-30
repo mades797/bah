@@ -338,26 +338,24 @@ class TestAudioController:
                 mock_volume_down.side_effect = volume_down_side_effect
                 mock_volume_up.side_effect = volume_up_side_effect
                 audio_controller.event_queue.put(EventType.PLAY_PAUSE_BUTTON)
-                audio_controller.event_queue.put(EventType.LEFT_BUTTON)
+                audio_controller.navigation_queue.put(EventType.LEFT_BUTTON)
                 audio_controller.event_queue.put(EventType.UP_BUTTON)
-                audio_controller.event_queue.put(EventType.END_OF_MEDIA)
-                audio_controller.event_queue.put(EventType.RIGHT_BUTTON)
+                audio_controller.navigation_queue.put(EventType.RIGHT_BUTTON)
                 audio_controller.event_queue.put(EventType.PLAY_PAUSE_BUTTON)
                 audio_controller.event_queue.put(EventType.DOWN_BUTTON)
-                audio_controller.event_queue.put(EventType.RIGHT_BUTTON)
+                audio_controller.navigation_queue.put(EventType.RIGHT_BUTTON)
                 # noinspection PyTypeChecker
                 audio_controller.event_queue.put(666)
                 audio_controller.event_queue.put(EventType.EXIT)
                 audio_controller.run()
                 assert calls == [
-                    'play-pause',
                     'play-previous',
+                    'play-next',
+                    'play-next',
+                    'play-pause',
                     'volume-up',
-                    'play-next',
-                    'play-next',
                     'play-pause',
                     'volume-down',
-                    'play-next',
                 ]
 
         @staticmethod
@@ -392,7 +390,7 @@ class TestAudioController:
             Expected result: A RIGHT_BUTTON event is put in the event queue
             """
             audio_controller.handle_next_button()
-            event = audio_controller.event_queue.get(timeout=0.1)
+            event = audio_controller.navigation_queue.get(timeout=0.1)
             assert event == EventType.RIGHT_BUTTON
 
         @staticmethod
@@ -403,7 +401,7 @@ class TestAudioController:
             Expected result: A LEFT_BUTTON event is put in the event queue
             """
             audio_controller.handle_back_button()
-            event = audio_controller.event_queue.get(timeout=0.1)
+            event = audio_controller.navigation_queue.get(timeout=0.1)
             assert event == EventType.LEFT_BUTTON
 
         @staticmethod
@@ -452,11 +450,12 @@ class TestAudioController:
                     new_callable=mock.PropertyMock,
                     return_value=1):
                 audio_controller.play_next()
-                audio_controller._list_player.play.assert_called_once()
+                audio_controller._list_player.play_item_at_index.assert_called_once_with(0)
                 assert audio_controller._display_controller.top_text == 'Lecture'
                 assert audio_controller._display_controller.main_text == '2: title-1'
-                audio_controller._display_controller.update.assert_called_once()
+                audio_controller._display_controller.update.assert_has_calls([mock.call()] * 2)
                 assert audio_controller.is_playing
+                assert audio_controller._target_media_index == audio_controller._current_media_index
 
         @staticmethod
         def test_play_next_playing(
@@ -473,8 +472,9 @@ class TestAudioController:
             audio_controller._current_state = AudioControllerState.PLAYING
             with mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
                                    return_value=2):
+                audio_controller._reset_target_media()
                 audio_controller.play_next()
-                audio_controller._list_player.next.assert_called_once()
+                audio_controller._list_player.play_item_at_index.assert_called_once_with(3)
                 assert audio_controller._display_controller.main_text == '3: title-2'
                 audio_controller._display_controller.update.assert_called_once()
                 assert audio_controller.is_playing
@@ -494,12 +494,11 @@ class TestAudioController:
             audio_controller._current_state = AudioControllerState.IDLE
             with mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
                                    return_value=0):
-                audio_controller._vlc_media_list.count.return_value = 54
                 audio_controller.play_previous()
-                audio_controller._list_player.play_item_at_index.assert_called_once_with(53)
+                audio_controller._list_player.play_item_at_index.assert_called_once_with(9)
                 assert audio_controller._current_state == AudioControllerState.PLAYING
                 assert audio_controller._display_controller.top_text == 'Lecture'
-                audio_controller._display_controller.update.assert_called_once()
+                audio_controller._display_controller.update.assert_has_calls([mock.call()] * 2)
 
         @staticmethod
         def test_play_previous_playing(
@@ -516,8 +515,9 @@ class TestAudioController:
             audio_controller._current_state = AudioControllerState.PLAYING
             with mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
                                    return_value=1):
+                audio_controller._reset_target_media()
                 audio_controller.play_previous()
-                audio_controller._list_player.previous.assert_called_once()
+                audio_controller._list_player.play_item_at_index.assert_called_once_with(0)
                 assert audio_controller._display_controller.main_text == '2: title-1'
                 audio_controller._display_controller.update.assert_called_once()
                 assert audio_controller.is_playing
@@ -543,10 +543,11 @@ class TestAudioController:
             ]
             with mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
                                    return_value=2):
+                audio_controller._reset_target_media()
                 audio_controller.play_next()
                 audio_controller._vlc_player.assert_has_calls([
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(3),
                     mock.call.audio_set_mute(True),
-                    mock.call.get_instance().media_list_player_new().next(),
                     mock.call.get_instance().media_list_player_new().get_state(),
                     mock.call.get_instance().media_list_player_new().get_state(),
                     mock.call.get_instance().media_list_player_new().get_state(),
@@ -576,10 +577,11 @@ class TestAudioController:
                                                                    vlc.State.Playing]
             with mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
                                    return_value=2):
+                audio_controller._reset_target_media()
                 audio_controller.play_previous()
                 audio_controller._vlc_player.assert_has_calls([
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(1),
                     mock.call.audio_set_mute(True),
-                    mock.call.get_instance().media_list_player_new().previous(),
                     mock.call.get_instance().media_list_player_new().get_state(),
                     mock.call.get_instance().media_list_player_new().get_state(),
                     mock.call.get_instance().media_list_player_new().get_state(),
@@ -590,6 +592,258 @@ class TestAudioController:
                 assert audio_controller._display_controller.main_text == '3: title-2'
                 audio_controller._display_controller.update.assert_called_once()
                 assert audio_controller.is_paused
+
+        def test_multiple_next_while_idle(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_next` calls (RIGHT_BUTTON events) when the controller is idle.
+
+            Expected result:
+                - The first press does not skip the current media, each following press moves the target media forward
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and audio is unmuted
+                - The display shows 'Lecture' and the controller is playing
+            """
+            audio_controller._current_state = AudioControllerState.IDLE
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.RIGHT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(
+                      AudioController,
+                      '_current_media_index',
+                      new_callable=mock.PropertyMock,
+                      return_value=3),
+                  ):
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(3),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_playing
+                assert audio_controller._display_controller.top_text == 'Lecture'
+                mock_set_main_text.assert_has_calls([
+                    mock.call('1: title-0'),
+                    mock.call('2: title-1'),
+                    mock.call('3: title-2'),
+                    mock.call('4: title-3'),
+                ])
+
+        def test_multiple_next_while_playing(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_next` calls (RIGHT_BUTTON events) when media is playing.
+
+            Expected result:
+                - Each press moves the target media forward, wrapping around to the start of the list
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and audio is unmuted
+                - The controller is still playing
+            """
+            audio_controller._current_state = AudioControllerState.PLAYING
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.RIGHT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(
+                      AudioController,
+                      '_current_media_index',
+                      new_callable=mock.PropertyMock,
+                      return_value=8),
+                  ):
+                audio_controller._reset_target_media()
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(2),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_playing
+                mock_set_main_text.assert_has_calls([
+                    mock.call('10: title-9'),
+                    mock.call('1: title-0'),
+                    mock.call('2: title-1'),
+                    mock.call('9: title-8'),
+                ])
+
+        def test_multiple_next_while_paused(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_next` calls (RIGHT_BUTTON events) when media is paused.
+
+            Expected result:
+                - Each press moves the target media forward
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and waits until it is playing
+                - The media is paused again, rewound to the start, and audio is unmuted
+                - The controller is still paused
+            """
+            audio_controller._current_state = AudioControllerState.PAUSED
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.RIGHT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            audio_controller._list_player.get_state.side_effect = [
+                vlc.State.Opening,
+                vlc.State.Opening,
+                vlc.State.Playing
+            ]
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(
+                      AudioController,
+                      '_current_media_index',
+                      new_callable=mock.PropertyMock,
+                      return_value=2),
+                  ):
+                audio_controller._reset_target_media()
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(6),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().pause(),
+                    mock.call.set_time(0),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_paused
+                mock_set_main_text.assert_has_calls([
+                    mock.call('4: title-3'),
+                    mock.call('5: title-4'),
+                    mock.call('6: title-5'),
+                    mock.call('3: title-2'),
+                ])
+
+        def test_multiple_previous_while_idle(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_previous` calls (LEFT_BUTTON events) when the controller is idle.
+
+            Expected result:
+                - Each press moves the target media backward, wrapping around to the end of the list
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and audio is unmuted
+                - The display shows 'Lecture' and the controller is playing
+            """
+            audio_controller._current_state = AudioControllerState.IDLE
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.LEFT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(
+                      AudioController,
+                      '_current_media_index',
+                      new_callable=mock.PropertyMock,
+                      return_value=0),
+                  ):
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(6),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_playing
+                assert audio_controller._display_controller.top_text == 'Lecture'
+                mock_set_main_text.assert_has_calls([
+                    mock.call('10: title-9'),
+                    mock.call('9: title-8'),
+                    mock.call('8: title-7'),
+                    mock.call('1: title-0'),
+                ])
+
+        def test_multiple_previous_while_playing(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_previous` calls (LEFT_BUTTON events) when media is playing.
+
+            Expected result:
+                - Each press moves the target media backward, wrapping around to the end of the list
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and audio is unmuted
+                - The controller is still playing
+            """
+            audio_controller._current_state = AudioControllerState.PLAYING
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.LEFT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(
+                      AudioController,
+                      '_current_media_index',
+                      new_callable=mock.PropertyMock,
+                      return_value=2),
+                  ):
+                audio_controller._reset_target_media()
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(8),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_playing
+                mock_set_main_text.assert_has_calls([
+                    mock.call('2: title-1'),
+                    mock.call('1: title-0'),
+                    mock.call('10: title-9'),
+                    mock.call('3: title-2'),
+                ])
+
+        def test_multiple_previous_while_paused(self, audio_controller: AudioController):
+            """
+            Test multiple rapid `play_previous` calls (LEFT_BUTTON events) when media is paused.
+
+            Expected result:
+                - Each press moves the target media backward, wrapping around to the end of the list
+                - While presses are pending, audio is muted and only the target media is displayed
+                - Once the queue is empty, the list player plays the final target media and waits until it is playing
+                - The media is paused again, rewound to the start, and audio is unmuted
+                - The controller is still paused
+            """
+            audio_controller._current_state = AudioControllerState.PAUSED
+            button_presses = 4
+            for _ in range(button_presses):
+                audio_controller.navigation_queue.put(EventType.LEFT_BUTTON)
+            audio_controller.event_queue.put(EventType.EXIT)
+            audio_controller._list_player.get_state.side_effect = [vlc.State.Opening, vlc.State.Opening,
+                                                                   vlc.State.Playing]
+            with (mock.patch.object(FakeDisplayController, 'set_main_text') as mock_set_main_text,
+                  mock.patch.object(AudioController, '_current_media_index', new_callable=mock.PropertyMock,
+                                    return_value=2),
+                  ):
+                audio_controller._reset_target_media()
+                audio_controller.run()
+                audio_controller._vlc_player.assert_has_calls([
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().play_item_at_index(8),
+                    mock.call.audio_set_mute(True),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().get_state(),
+                    mock.call.get_instance().media_list_player_new().pause(),
+                    mock.call.set_time(0),
+                    mock.call.audio_set_mute(False),
+                ])
+                assert audio_controller.is_paused
+                mock_set_main_text.assert_has_calls([
+                    mock.call('2: title-1'),
+                    mock.call('1: title-0'),
+                    mock.call('10: title-9'),
+                    mock.call('3: title-2'),
+                ])
 
     class TestVolumeControl:
         """
